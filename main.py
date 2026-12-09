@@ -56,6 +56,7 @@ def write_entry(entry: str) -> str:
             tmp_path = out_path + ".tmp"
             with open(tmp_path, "w", encoding="utf-8") as fh:
                 fh.write(entry)
+            os.chmod(tmp_path, 0o644)
             os.replace(tmp_path, out_path)
             return out_path
         except OSError:
