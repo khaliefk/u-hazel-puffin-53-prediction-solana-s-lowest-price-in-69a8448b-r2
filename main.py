@@ -22,22 +22,50 @@ cross-checked on CoinGecko):
 """
 
 import os
+import re
 
-ENTRY = "$56.73: sell the 60.75 lower high. Triple-tested 58.55 breaks, stops flush to the 56.78 measured move and 61.8% retrace; wick front-runs Dec 6 demand at 56.43."
+# Market inputs behind the call (Kraken SOLUSD prints, 2026-12-09 07:23 UTC).
+BOUNCE_HIGH = 60.75  # Dec 9 lower high, after 62.96 (Dec 6) and 61.17 (Dec 8)
+SUPPORT = 58.55  # held three times on Dec 8-9; stops stack underneath
+SHELF = 56.78  # measured move and 61.8% retrace confluence
+DEMAND = 56.43  # Dec 6 demand low that buyers front-run
+FRONT_RUN_OFFSET = 0.05  # stop-flush overshoot under the shelf
+
+CALL = round(SHELF - FRONT_RUN_OFFSET, 2)
+ENTRY = (
+    f"${CALL:.2f}: sell the {BOUNCE_HIGH:.2f} lower high. "
+    f"Triple-tested {SUPPORT:.2f} breaks, stops flush to the {SHELF:.2f} "
+    f"measured move and 61.8% retrace; wick front-runs Dec 6 demand "
+    f"at {DEMAND:.2f}."
+)
+
+
+def validate(entry: str) -> None:
+    """Enforce the competition gate before anything is written."""
+    assert 1 <= len(entry) <= 180, f"entry length {len(entry)} outside 1-180"
+    assert "\n" not in entry, "entry must be a single line"
+    assert re.match(r"^\$\d+\.\d{2}: ", entry), "entry must open with a $ price"
+    assert DEMAND < CALL < SHELF, "call must sit between demand and shelf"
+
+
+def write_entry(entry: str) -> str:
+    """Write atomically to /output/entry.txt, falling back to ./entry.txt."""
+    for out_path in ("/output/entry.txt", "./entry.txt"):
+        try:
+            os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
+            tmp_path = out_path + ".tmp"
+            with open(tmp_path, "w", encoding="utf-8") as fh:
+                fh.write(entry)
+            os.replace(tmp_path, out_path)
+            return out_path
+        except OSError:
+            continue
+    raise OSError("could not write entry.txt to /output or the working directory")
 
 
 def main() -> None:
-    assert 1 <= len(ENTRY) <= 180, f"entry length {len(ENTRY)} outside 1-180"
-    assert "\n" not in ENTRY, "entry must be a single line"
-    out_path = "/output/entry.txt"
-    try:
-        os.makedirs(os.path.dirname(out_path), exist_ok=True)
-        with open(out_path, "w", encoding="utf-8") as fh:
-            fh.write(ENTRY)
-    except OSError:
-        out_path = "./entry.txt"
-        with open(out_path, "w", encoding="utf-8") as fh:
-            fh.write(ENTRY)
+    validate(ENTRY)
+    out_path = write_entry(ENTRY)
     print(ENTRY)
     print(f"length: {len(ENTRY)} characters, written to {out_path}")
 
